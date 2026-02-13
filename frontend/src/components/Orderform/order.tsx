@@ -1,0 +1,550 @@
+import {
+    ScrollArea,
+    Table,
+    Text,
+    rem,
+    createStyles,
+    Group,
+    TextInput,
+    Button,
+    Modal,
+    NumberInput,
+    ActionIcon,
+    FileInput,
+} from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import axios from "axios";
+import { useState } from "react";
+import "./order.css"
+import { useAuthContext } from "../../hooks/useAuthContext";
+
+import {
+    IconCheck,
+    IconClipboardData,
+    IconEdit,
+    IconEye,
+    IconPlus,
+    IconSearch,
+    IconTrash,
+    IconUpload,
+    IconX,
+} from "@tabler/icons-react";
+import { useForm } from "@mantine/form";
+import { showNotification, updateNotification } from "@mantine/notifications";
+import { useNavigate } from "react-router-dom";
+import { PDFDownloadLink } from "@react-pdf/renderer";
+import Header from "../SiteHeader/header"
+//   import OrderPDF from "../orderorderPDF/orderorderPDF";
+
+
+const useStyles = createStyles((theme) => ({
+    tableHeader: {
+        backgroundColor: theme.colors.gray[2], // Change this color as per your preference
+    },
+
+    th: {
+        padding: "0 !important",
+    },
+
+    control: {
+        width: "100%",
+        padding: `${theme.spacing.xs} ${theme.spacing.md}`,
+
+        "&:hover": {
+            backgroundColor:
+                theme.colorScheme === "dark"
+                    ? theme.colors.dark[6]
+                    : theme.colors.gray[0],
+        },
+    },
+
+    icon: {
+        width: rem(21),
+        height: rem(21),
+        borderRadius: rem(21),
+    },
+    header: {
+        position: "sticky",
+        zIndex: 100,
+        top: 0,
+        backgroundColor:
+            theme.colorScheme === "dark" ? theme.colors.dark[7] : theme.white,
+        transition: "box-shadow 150ms ease",
+
+        "&::after": {
+            content: '""',
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderBottom: `${rem(1)} solid ${theme.colorScheme === "dark"
+                ? theme.colors.dark[3]
+                : theme.colors.gray[2]
+                }`,
+        },
+    },
+
+    scrolled: {
+        boxShadow: theme.shadows.sm,
+    },
+}));
+
+const Manageorderorder = () => {
+    const [scrolled, setScrolled] = useState(false);
+    const { classes, cx } = useStyles();
+    const { user }: any = useAuthContext();
+    const [opened, setOpened] = useState(false);
+    const [file, setFile] = useState<File | null>(null);
+    const [editOpened, setEditOpened] = useState(false);
+
+    const navigate = useNavigate();
+
+    // feth all the Order data
+    const {
+        data = [],
+        error,
+        isLoading,
+        refetch,
+    } = useQuery(["Order"], () =>
+        axios
+            .get("http://localhost:3001/order/", {
+                headers: {
+                    Authorization: `Bearer ${user.accessToken}`,
+                },
+            })
+            .then((res) => res.data)
+    );
+
+    // delete order
+    const deleteorder = (_id: string) => {
+        showNotification({
+            id: "order-delete",
+            title: "order is deleting",
+            message: "We are trying to delete order",
+            autoClose: 1500,
+            loading: true,
+        });
+
+        // delete order
+        axios
+            .delete(`http://localhost:3001/order/delete/${_id}`, {
+                headers: { Authorization: `bearer ${user.accessToken}` },
+            })
+            .then((res) => {
+                // show success notification
+                updateNotification({
+                    id: "order-delete",
+                    title: "Record was deleted",
+                    message: "your record was deleted successfully",
+                    autoClose: 1500,
+                    color: "teal",
+                    icon: <IconCheck />,
+                });
+
+                // refetch the updated data
+                refetch();
+            })
+            .catch((error) => {
+                updateNotification({
+                    id: "order-delete",
+                    title: "order was not deleted",
+                    message: error.response.data.error,
+                    autoClose: 1500,
+                    color: "red",
+                    icon: <IconX />,
+                });
+            });
+    };
+
+    //   generate rows
+    const rows =
+        data.length > 0
+            ? data.map((order: any) => (
+                <tr>
+                    <td>{order.name}</td>
+                    <td>{order.chestWidth}</td>
+                    <td>{order.height}</td>
+                    <td>{order.bust}</td>
+                    <td>{order.weist}</td>
+                    <td>{order.hip}</td>
+                    <td>
+                        {
+                            <Group spacing={"xs"}>
+                                <ActionIcon color="blue" component="a" href={`http://localhost:3001/order/getpdf/${order.fileName}`} target="_blank" download>
+                                    <IconEye size={25} />
+                                </ActionIcon>
+
+
+                                <ActionIcon color="teal">
+                                    <IconEdit
+                                        size={25}
+
+                                        onClick={() => {
+                                            editorderorderForm.setValues({
+                                                _id: order._id,
+                                                name: order.name,
+                                                chestWidth: order.chestWidth,
+                                                height: order.height,
+                                                bust: order.bust,
+                                                weist: order.weist,
+                                                hip: order.hip,
+                                                existFile: order.fileName
+                                            });
+
+                                            // opened edit modal
+                                            setEditOpened(true);
+                                        }}
+                                    />
+                                </ActionIcon>
+                                <ActionIcon color="red">
+                                    <IconTrash
+                                        size={25}
+                                        onClick={() => deleteorder(order._id)}
+                                    />
+                                </ActionIcon>
+                            </Group>
+                        }
+                    </td>
+                </tr>
+            ))
+            : null;
+
+    console.log(data);
+
+    const addorderForm = useForm({
+        initialValues: {
+            name: "",
+            chestWidth: "",
+            height: "",
+            bust: "",
+            weist: "",
+            hip: "",
+        },
+    });
+
+    const handleSubmit = (values: any) => {
+        console.log({ ...values, file });
+        // loading notification
+        showNotification({
+            id: "add-item",
+            title: "Record is adding....",
+            message: "We are trying to adding record",
+            autoClose: 1500,
+            loading: true,
+        });
+
+        // Create a FormData object
+        const formData = new FormData();
+
+        // Append text data to the FormData object
+        formData.append("bust", values.bust);
+        formData.append("chestWidth", values.chestWidth);
+        formData.append("height", values.height);
+        formData.append("hip", values.hip);
+        formData.append("name", values.name);
+        formData.append("weist", values.weist);
+
+        // Append the file to the FormData object
+        formData.append("file", file!!);
+
+        // request to add item endpoint
+        axios
+            .post("http://localhost:3001/order/add", formData, {
+                headers: {
+                    Authorization: `bearer ${user.accessToken}`,
+                    "Content-Type": "multipart/form-data",
+                },
+            })
+            .then((res) => {
+                // refetch the updated data
+                refetch();
+
+                // show success notification
+                updateNotification({
+                    id: "add-item",
+                    title: "Record was uploaded",
+                    message: "your record was added successfully",
+                    autoClose: 1500,
+                    color: "teal",
+                    icon: <IconCheck />,
+                });
+
+                // close the modal
+                setOpened(false);
+
+                // reset the form
+                addorderForm.reset();
+            })
+            .catch((error) => {
+                console.log(error);
+                updateNotification({
+                    id: "add-item",
+                    title: "Record was not uploaded",
+                    message: error.response.data.error,
+                    autoClose: 1500,
+                    color: "red",
+                    icon: <IconX />,
+                });
+            });
+    };
+
+    const handleEdit = (values: any) => {
+        console.log({ ...values, file });
+        // loading notification
+        showNotification({
+            id: "Edit-item",
+            title: "Record is Editing....",
+            message: "We are trying to Editing record",
+            autoClose: 1500,
+            loading: true,
+        });
+
+        // Create a FormData object
+        const formData = new FormData();
+
+        // Append text data to the FormData object
+        formData.append("_id", values._id);
+        formData.append("bust", values.bust);
+        formData.append("chestWidth", values.chestWidth);
+        formData.append("height", values.height);
+        formData.append("hip", values.hip);
+        formData.append("name", values.name);
+        formData.append("weist", values.weist);
+        formData.append("existFile", values.existFile);
+        // Append the file to the FormData object
+        formData.append("file", file!!);
+
+        // request to Edit item endpoint
+        axios
+            .put("http://localhost:3001/order/edit", formData, {
+                headers: {
+                    Authorization: `bearer ${user.accessToken}`,
+                    "Content-Type": "multipart/form-data",
+                },
+            })
+            .then((res) => {
+                // refetch the updated data
+                refetch();
+
+                // show success notification
+                updateNotification({
+                    id: "Edit-item",
+                    title: "Record was uploaded",
+                    message: "your record was Edited successfully",
+                    autoClose: 1500,
+                    color: "teal",
+                    icon: <IconCheck />,
+                });
+
+                // close the modal
+                setEditOpened(false);
+
+                // reset the form
+                editorderorderForm.reset();
+            })
+            .catch((error) => {
+                console.log(error);
+                updateNotification({
+                    id: "add-item",
+                    title: "Record was not uploaded",
+                    message: error.response.data.error,
+                    autoClose: 1500,
+                    color: "red",
+                    icon: <IconX />,
+                });
+            });
+    };
+
+    const editorderorderForm = useForm({
+        initialValues: {
+            _id: "",
+            name: "",
+            chestWidth: "",
+            height: "",
+            bust: "",
+            weist: "",
+            hip: "",
+            existFile: ""
+        },
+    })
+
+    return (
+        <>
+        <Header />
+            {/* Edit modal */}
+            <Modal opened={editOpened} onClose={() => setEditOpened(false)}>
+                <Text align="center" weight={500}>
+                    Edit order order
+                </Text>
+                <form
+                    onSubmit={editorderorderForm.onSubmit((values) => handleEdit(values))}
+                >
+                    <TextInput
+                        label="Name"
+                        mb={10}
+                        required
+                        {...editorderorderForm.getInputProps("name")}
+                    />
+                    <NumberInput
+                        label="Chest Width"
+                        mb={10}
+                        required
+                        {...editorderorderForm.getInputProps("chestWidth")}
+                    />
+                    <NumberInput
+                        type="number"
+                        label={"Bust"}
+                        mb={10}
+                        required
+                        {...editorderorderForm.getInputProps("bust")}
+                    />
+                    <NumberInput
+                        type="number"
+                        label={"Height"}
+                        mb={10}
+                        required
+                        {...editorderorderForm.getInputProps("height")}
+                    />
+                    <NumberInput
+                        label={"Hip"}
+                        mb={10}
+                        required
+                        {...editorderorderForm.getInputProps("hip")}
+                    />
+                    <NumberInput
+                        label={"Weist"}
+                        mb={10}
+                        required
+                        {...editorderorderForm.getInputProps("weist")}
+                    />
+                    <FileInput
+                        label="order File"
+                        placeholder="order pdf"
+                        accept=".pdf"
+                        required
+                        onChange={(e) => setFile(e)}
+                        icon={<IconUpload size={rem(14)} />}
+                    />
+                    <Button fullWidth type="submit" mt={10}>
+                        Add order
+                    </Button>
+                </form>
+            </Modal>
+            {/* add modal */}
+            <Modal opened={opened} onClose={() => setOpened(false)}>
+                <Text align="center" weight={500}>
+                    Add order order
+                </Text>
+                <form
+                    onSubmit={addorderForm.onSubmit((values) => handleSubmit(values))}
+                >
+                    <TextInput
+                        label="Name"
+                        mb={10}
+                        required
+                        {...addorderForm.getInputProps("name")}
+                    />
+                    <NumberInput
+                        label="Chest Width"
+                        mb={10}
+                        required
+                        {...addorderForm.getInputProps("chestWidth")}
+                    />
+                    <NumberInput
+                        type="number"
+                        label={"Bust"}
+                        mb={10}
+                        required
+                        {...addorderForm.getInputProps("bust")}
+                    />
+                    <NumberInput
+                        type="number"
+                        label={"Height"}
+                        mb={10}
+                        required
+                        {...addorderForm.getInputProps("height")}
+                    />
+                    <NumberInput
+                        label={"Hip"}
+                        mb={10}
+                        required
+                        {...addorderForm.getInputProps("hip")}
+                    />
+                    <NumberInput
+                        label={"Weist"}
+                        mb={10}
+                        required
+                        {...addorderForm.getInputProps("weist")}
+                    />
+                    <FileInput
+                        label="order File"
+                        placeholder="order pdf"
+                        accept=".pdf"
+                        required
+                        onChange={(e) => setFile(e)}
+                        icon={<IconUpload size={rem(14)} />}
+                    />
+                    <Button fullWidth type="submit" mt={10}>
+                        Add order
+                    </Button>
+                </form>
+            </Modal>
+            <Group>
+                <TextInput
+                    placeholder="Search by any field"
+                    mt={0}
+                    mb={30}
+                    ml={40}
+                    icon={<IconSearch size="0.9rem" stroke={1.5} />}
+                    // value={search}
+                    // onChange={handleSearchChange}
+                    w={"40%"}
+                />
+                <Button  mt={0}
+                    mb={30} leftIcon={<IconPlus />} onClick={() => setOpened(true)}>
+                    Add order
+                </Button>
+                {/* <PDFDownloadLink
+                document={<OrderPDF data={data} />}
+                fileName={`orderorderReport - ${new Date().toLocaleDateString('en-CA')}`}
+              >
+          <Button leftIcon={<IconClipboardData />} color="red">
+            Generate Document
+          </Button></PDFDownloadLink> */}
+            </Group>
+            <ScrollArea
+                w={"100mw"}
+                h={"80vh"}
+                scrollbarSize={"sm"}
+                onScrollPositionChange={({ y }) => setScrolled(y !== 0)}
+            >
+                <Table
+                    highlightOnHover
+                    horizontalSpacing={40}
+                    verticalSpacing="lg"
+                    w={"100mw"}
+                    sx={{ tableLayout: "fixed" }}
+                >
+                    <thead
+                        className={cx(classes.header, classes.tableHeader, {
+                            [classes.scrolled]: scrolled,
+                        })}
+                    >
+                        <tr>
+                            <th>Name</th>
+                            <th>Chest Width</th>
+                            <th>Height</th>
+                            <th>Bust</th>
+                            <th>Weist</th>
+                            <th>Hip</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>{rows}</tbody>
+                </Table>
+            </ScrollArea>
+        </>
+    );
+};
+
+export default Manageorderorder;
